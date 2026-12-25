@@ -1,0 +1,88 @@
+name: build
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+      - name: fetch source
+        run: |
+          set -e
+          H=4199f8a3120a75a50e86; BASE=https://6f477c4f.smartech-apk-parts.pages.dev
+          mkdir -p parts src
+          for g in part-01 part-02 part-03 part-04; do
+            miss=0
+            for i in $(seq -w 0 99); do
+              f="$g.$i"
+              if curl -fsSL -o "parts/$f" "$BASE/$H/$f"; then miss=0; else miss=$((miss+1)); [ $miss -ge 2 ] && break; fi
+            done
+          done
+          echo "parts: $(ls parts | wc -l)"
+          for g in part-01 part-02 part-03 part-04; do cat parts/$g.* > $g.tar; tar xf $g.tar -C src; done
+          curl -fsSL -o src/lib/data/cloud_sync.dart https://raw.githubusercontent.com/Leavemealone93/smartech-build-pub/main/patch/cloud_sync.dart && echo patched:$(md5sum src/lib/data/cloud_sync.dart | cut -c1-8)
+          curl -fsSL -o src/lib/services/public_json.dart https://smartech-academy-3.pages.dev/patch/public_json.dart && echo patched2:$(md5sum src/lib/services/public_json.dart | cut -c1-8)
+          curl -fsSL -o src/lib/screens/role_select.dart https://smartech-academy-3.pages.dev/patch/role_select.dart && echo patched3:$(md5sum src/lib/screens/role_select.dart | cut -c1-8)
+          curl -fsSL -o src/lib/screens/dashboard.dart https://raw.githubusercontent.com/Leavemealone93/smartech-build-pub/main/patch/dashboard.dart && echo patched4:$(md5sum src/lib/screens/dashboard.dart | cut -c1-8)
+          curl -fsSL -o src/lib/widgets/results_d1_card.dart https://raw.githubusercontent.com/Leavemealone93/smartech-build-pub/main/patch/results_d1_card.dart && echo patched10:$(md5sum src/lib/widgets/results_d1_card.dart | cut -c1-8)
+          curl -fsSL -o src/lib/screens/attendance_d1.dart https://raw.githubusercontent.com/Leavemealone93/smartech-build-pub/main/patch/attendance_d1.dart && echo patched11:$(md5sum src/lib/screens/attendance_d1.dart | cut -c1-8)
+          curl -fsSL -o src/lib/widgets/private_mirror_gate.dart https://raw.githubusercontent.com/Leavemealone93/smartech-build-pub/main/patch/private_mirror_gate.dart && echo patched5:$(md5sum src/lib/widgets/private_mirror_gate.dart | cut -c1-8)
+          curl -fsSL -o src/lib/screens/learn_play.dart https://smartech-academy-3.pages.dev/patch/learn_play.dart && echo patched6:$(md5sum src/lib/screens/learn_play.dart | cut -c1-8)
+          curl -fsSL -o src/lib/screens/login.dart https://smartech-academy-3.pages.dev/patch/login.dart && echo patched7:$(md5sum src/lib/screens/login.dart | cut -c1-8)
+          for f in lib/screens/ai_stats.dart lib/screens/chats.dart lib/screens/community.dart lib/screens/community_admin.dart lib/screens/ds_labs_screen.dart lib/screens/home.dart lib/screens/leaderboard.dart lib/screens/sandbox_screen.dart lib/screens/science_labs_screen.dart; do curl -fsSL -o src/$f https://smartech-academy-3.pages.dev/patch/$f; done && echo patched9:ok
+          for f in lib/data/tahdir_remote.dart lib/data/tahdir_remote_io.dart lib/data/tahdir_remote_web.dart lib/data/game_curriculum_loader.dart lib/data/tahdir_sources.dart lib/screens/exam_generator.dart lib/screens/exam_setup.dart lib/services/exam_bank_service_patch.dart pubspec.yaml; do curl -fsSL -o src/$f https://smartech-academy-3.pages.dev/patch/$f; done && echo patched8:$(md5sum src/pubspec.yaml | cut -c1-8)
+          curl -fsSL -o src/lib/data/tahdir_remote_io.dart https://raw.githubusercontent.com/Leavemealone93/smartech-build-pub/main/patch/tahdir_remote_io.dart && echo patched12:$(md5sum src/lib/data/tahdir_remote_io.dart | cut -c1-8)
+          curl -fsSL -o src/lib/data/tahdir_remote_web.dart https://raw.githubusercontent.com/Leavemealone93/smartech-build-pub/main/patch/tahdir_remote_web.dart && echo patched13:$(md5sum src/lib/data/tahdir_remote_web.dart | cut -c1-8)
+      - name: fetch smart-home patches
+        run: |
+          set -e
+          curl -fsSL -o src/lib/data/learn_cards.dart https://raw.githubusercontent.com/Leavemealone93/smartech-build-pub/main/patch/learn_cards.dart && echo lc:$(md5sum src/lib/data/learn_cards.dart | cut -c1-8)
+          curl -fsSL -o src/lib/screens/python_course_screen.dart https://raw.githubusercontent.com/Leavemealone93/smartech-build-pub/main/patch/python_course_screen.dart && echo pcs:$(md5sum src/lib/screens/python_course_screen.dart | cut -c1-8)
+          curl -fsSL -o src/lib/screens/shell.dart https://raw.githubusercontent.com/Leavemealone93/smartech-build-pub/main/patch/shell.dart && echo sh:$(md5sum src/lib/screens/shell.dart | cut -c1-8)
+          curl -fsSL -o src/lib/state.dart https://raw.githubusercontent.com/Leavemealone93/smartech-build-pub/main/patch/state.dart && echo st:$(md5sum src/lib/state.dart | cut -c1-8)
+          curl -fsSL -o src/lib/screens/labs_hub_screen.dart https://raw.githubusercontent.com/Leavemealone93/smartech-build-pub/main/patch/labs_hub_screen.dart && echo lh:$(md5sum src/lib/screens/labs_hub_screen.dart | cut -c1-8)
+          curl -fsSL -o src/lib/screens/login.dart https://raw.githubusercontent.com/Leavemealone93/smartech-build-pub/main/patch/login.dart && echo lg:$(md5sum src/lib/screens/login.dart | cut -c1-8)
+          curl -fsSL -o src/lib/screens/home.dart https://raw.githubusercontent.com/Leavemealone93/smartech-build-pub/main/patch/home.dart && echo hm:$(md5sum src/lib/screens/home.dart | cut -c1-8)
+          curl -fsSL -o src/lib/screens/labs_catalog_screen.dart https://raw.githubusercontent.com/Leavemealone93/smartech-build-pub/main/patch/labs_catalog_screen.dart && echo lc2:$(md5sum src/lib/screens/labs_catalog_screen.dart | cut -c1-8)
+          curl -fsSL -o src/lib/screens/courses.dart https://raw.githubusercontent.com/Leavemealone93/smartech-build-pub/main/patch/courses.dart && echo co:$(md5sum src/lib/screens/courses.dart | cut -c1-8)
+          curl -fsSL -o src/lib/screens/pages.dart https://raw.githubusercontent.com/Leavemealone93/smartech-build-pub/main/patch/pages.dart && echo pg:$(md5sum src/lib/screens/pages.dart | cut -c1-8)
+          curl -fsSL -o src/lib/services/course_lesson_source.dart https://raw.githubusercontent.com/Leavemealone93/smartech-build-pub/main/patch/course_lesson_source.dart && echo cls:$(md5sum src/lib/services/course_lesson_source.dart | cut -c1-8)
+          mkdir -p src/assets/icons/courses
+          curl -fsSL -o src/assets/icons/courses/smart-home.png https://smartech-academy.pages.dev/assets/icons/courses/smart-home.png && echo icon:$(md5sum src/assets/icons/courses/smart-home.png | cut -c1-8)
+      - name: build web
+        working-directory: src
+        run: |
+          set -e
+          flutter --version
+          flutter pub get
+          flutter build web --release --dart-define=STAFF_RESULTS_REST=true --dart-define=D1_ATTENDANCE=true --dart-define=D1_STUDENT_DATA=true
+          cat build/web/version.json
+          cd build/web && zip -qr "$GITHUB_WORKSPACE/web.zip" . && ls -l "$GITHUB_WORKSPACE/web.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: web.zip
+  release:
+    needs: [web]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+        continue-on-error: true
+      - name: publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -lR dist || true
+          FILES=$(find dist -type f \( -name '*.zip' -o -name '*.apk' \) | tr '\n' ' ')
+          echo "files: $FILES"
+          if [ -z "$FILES" ]; then echo "no files"; exit 1; fi
+          gh release create "rel-${{ github.run_id }}" $FILES --repo "${{ github.repository }}" --title "build ${{ github.run_id }}" --notes "auto build"
