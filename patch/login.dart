@@ -108,12 +108,7 @@ void applyCloudProfile(
   var name = docName.isEmpty
       ? (fallbackName.isNotEmpty ? fallbackName : appState.userName)
       : docName;
-  // اسم العرض للمدير: بدون اللقب «Fr3on» في الآخر (قاعدة عرض فقط، بيانات الحساب
-  // في Firestore ما بتتغيرش).
-  if (r == UserRole.admin) {
-    final shown = name.replaceFirst(RegExp(r'\s+Fr3on\s*$', caseSensitive: false), '').trim();
-    if (shown.isNotEmpty) name = shown;
-  }
+  // الاسم بيتعرض زي ما هو متسجل بالظبط من المستند — مفيش أي قص أو اختصار للاسم.
   final docPhoto = '${doc['photoUrl'] ?? ''}'.trim();
   final prevProfile = appState.accounts[email.toLowerCase()];
   final keepPhoto = docPhoto.isEmpty ? '${prevProfile?['photoUrl'] ?? ''}'.trim() : '';
