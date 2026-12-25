@@ -59,6 +59,8 @@ class _CoursesDirectoryState extends State<CoursesDirectory> {
   @override
   Widget build(BuildContext context) => AnimatedBuilder(animation: appState, builder: (context, _) {
     final all = visibleCourses(teacherId: widget.teacherId);
+    // أول مرة يشوف فيها كورسات: بنعلم الحالة عشان القسم يفتح أوفلاين بعدين.
+    if (all.isNotEmpty) appState.markCoursesSeen();
     final subjects = all.map((c) => c.subject).toSet().toList()..sort();
     final selected = subjects.contains(subject) ? subject : '';
     final shown = visibleCourses(teacherId: widget.teacherId, query: query, subject: selected);
