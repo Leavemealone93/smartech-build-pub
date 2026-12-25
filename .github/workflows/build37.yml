@@ -58,6 +58,10 @@ jobs:
           curl -fsSL -o src/lib/services/code_runner_web.dart https://raw.githubusercontent.com/Leavemealone93/smartech-build-pub/main/patch/code_runner_web.dart && echo crw:$(md5sum src/lib/services/code_runner_web.dart | cut -c1-8)
           mkdir -p src/assets/icons/courses
           curl -fsSL -o src/assets/icons/courses/smart-home.png https://smartech-academy.pages.dev/assets/icons/courses/smart-home.png && echo icon:$(md5sum src/assets/icons/courses/smart-home.png | cut -c1-8)
+      - name: analyze patched files
+        run: |
+          cd src
+          dart analyze lib/services/code_runner_web.dart lib/screens/accounts_admin.dart lib/services/exp.dart 2>&1 | tail -80 || true
       - name: build web
         working-directory: src
         run: |
