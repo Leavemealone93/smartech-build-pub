@@ -489,6 +489,10 @@ class _MirrorStatusNoticeState extends State<MirrorStatusNotice> {
   @override
   Widget build(BuildContext context) {
     if (appState.privateMirrorCurrent) return const SizedBox.shrink();
+    // مزامنة ناجحة وصلت خلاص (فيها وقت) = مفيش حاجة بتتحمّل، فالشريط يختفي فورًا
+    // حتى لو بوابة المرآة لسه بتقفل. مفيش رسالة «بطيئة» تفضل قدام المستخدم.
+    final DateTime? syncedAt = CloudSync.lastPush ?? CloudSync.lastPull;
+    if (syncedAt != null && CloudSync.lastSyncError.isEmpty) return const SizedBox.shrink();
     // جلسة مش حية (انتهت، أو اتلغت بعد تغيير كلمة السر): مفيش تحميل هيبدأ أصلًا،
     // فالشريط لازم يقول الحقيقة ويوري طريق للدخول بدل ما يلف على الفاضي للأبد.
     if (!CloudBackend.signedIn) {
@@ -544,7 +548,7 @@ class _MirrorStatusNoticeState extends State<MirrorStatusNotice> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  _slow ? '${widget.label} المزامنة مع السيرفر بطيئة شوية.' : widget.label,
+                  _slow ? '${widget.label} لسه شغال…' : widget.label,
                   style: const TextStyle(fontSize: 12.5, color: Colors.white),
                 ),
               ),
@@ -554,7 +558,7 @@ class _MirrorStatusNoticeState extends State<MirrorStatusNotice> {
               Row(children: [
                 const Expanded(
                   child: Text(
-                    'المحتوى شغال، والبيانات بتتحدّث لوحدها لما المزامنة تخلص.',
+                    'المحتوى شغال، والبيانات بتتحدّث لوحدها.',
                     style: TextStyle(fontSize: 11, color: Colors.white70),
                   ),
                 ),
