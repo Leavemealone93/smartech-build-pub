@@ -996,7 +996,9 @@ class _PythonCourseScreenState extends State<PythonCourseScreen> {
       ('المستويات', '${course.levels.length}'),
       ('الدروس', '${course.totalLessons} درس'),
       ('التمارين', '2 لكل درس'),
-      ('الوصول', 'مجاني'),
+      // «مجاني» بتتقال لما الكورس فعلًا مفتوح للحساب ده دلوقت؛ قبل كده كانت ثابتة والبوابة بتقفل المحتوى.
+      ('الوصول',
+          (appState.role == UserRole.admin || appState.learnTrialActive) ? 'مجاني' : 'بكود'),
     ];
     Widget cell((String, String) c) => Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
