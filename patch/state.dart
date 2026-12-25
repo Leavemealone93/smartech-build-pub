@@ -3371,6 +3371,16 @@ final List<AttendanceSession> _attendanceSessions=[];final Map<String,String> _a
     themeColor = null; userFontSet = false; fontFamily = 'Tajawal'; fontScale = 1.0; darkMode = UserPrefs.deviceDark;
     role = UserRole.none;
     userName = '';
+    // بعد الخروج: مفيش إيميل قديم محفوظ ولا باسورد ولا دخول بالبصمة
+    // (قاعدة 12-06): خانات الدخول تتفضّى والباسورد مايتحفظش.
+    rememberedEmail = '';
+    biometricEmail = '';
+    biometricEnabled = false;
+    unawaited(KvPrefs.getInstance().then((p) async {
+      await p.remove(_lastEmailKey);
+      await p.remove(_bioEmailKey);
+      await p.remove(_bioEnabledKey);
+    }).catchError((_) => false));
     notifyListeners();
   }
 
