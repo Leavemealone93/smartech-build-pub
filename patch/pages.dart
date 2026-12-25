@@ -29,7 +29,8 @@ class CoursesPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => OfflineGate(
       section: 'الدروس والكورسات',
-      hasSavedCopy: () => appState.courses.isNotEmpty,
+      // القسم بيتفتح أوفلاين لو المستخدم فتحه قبل كده (التعطيل الكامل كان بيمنع القوائم المحفوظة).
+      hasSavedCopy: () => appState.courses.isNotEmpty || appState.coursesSeen,
       child: CoursesDirectory(embedded: embedded),
     );
 }
