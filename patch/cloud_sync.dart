@@ -2249,7 +2249,17 @@ class CloudSync {
                 ? await read(() => CloudBackend.pullWhere(col, 'ownerId', ownerEmail))
                 : await read(() => isAdmin ? _cachedPull(col, () => CloudBackend.pullCollection(col)) : CloudBackend.pullCollection(col));
           } catch (e) { if (deadline != null && !deadline.active) rethrow;
-            _readFailed(e); errs.add('$col: $e');
+            // سرد users للمدرّس/المساعد محجوب بالقواعد عن قصد (السرد للمدير فقط،
+            // والطاقم بيستخدم /users/directory). الحجب هنا حالة متوقعة: يتسجل
+            // في اللوج بس، ومايدخلش في errs اللي بيرسم تنبيه المزامنة.
+            final expectedUsersDenied = col == 'users' && !isAdmin &&
+                e is FirebaseException && e.code == 'permission-denied';
+            if (expectedUsersDenied) {
+              print('SMX_SYNC_EXPECTED: users permission-denied (staff scope)');
+              data[col] = <String, Map<String, dynamic>>{};
+            } else {
+              _readFailed(e); errs.add('$col: $e');
+            }
           }
         });
       }
