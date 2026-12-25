@@ -2536,6 +2536,11 @@ class CloudSync {
     }
     // في وضع الدخول لا تُسرَّب تفاصيل الأعطال الخام للعرض: الواجهة تعرض
     // رسالة طرفية عامة مع إعادة محاولة مملوكة.
+    // التفصيل بيتسجل في اللوج للتشخيص، والشاشة بتفضل تعرض الجملة العامة.
+    if (stage && errs.isNotEmpty) {
+      // ignore: avoid_print
+      print('SMX_SYNC_ERR_STAGE: ${errs.join(' | ')}');
+    }
     lastSyncError = _automaticReadsPaused
         ? _quotaPauseNotice
         : stage
