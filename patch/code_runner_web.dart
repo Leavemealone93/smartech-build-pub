@@ -442,45 +442,132 @@ Future<CodeRunResult> _runDart(String code) async {
   }
 }
 
-// ─── C++: ترجمة وتنفيذ على خدمة Compiler Explorer العامة المجانية (GCC) ───
-const _cppCompileUrl = 'https://godbolt.org/api/compiler/g132/compile';
+// ─── C++: مترجم clang متحوّل لـWASM جوّه Web Worker — بلا خادم ويشتغل أوفلاين بعد أول مرة ───
+//
+// المكوّن: @live-codes/clang-wasm — Clang 22 متحوّل لـWebAssembly، بيجمع ويربط ويشغّل C/C++ جوّه المتصفح.
+// الأصول (~29 ميجا مضغوطة) بتتنزّل من jsdelivr وبتتخزّن في كاش الـService Worker،
+// فبعد أول مرة التشغيل بيشتغل من غير نت.
+const _cppBase = 'https://cdn.jsdelivr.net/npm/@live-codes/clang-wasm@0.3.0/';
+
+web.Worker? _cppWorker;
+String? _cppWorkerUrl;
+Completer<CodeRunResult>? _cppRun;
+Timer? _cppTimer;
+
+const _cppRunnerSrc = r'''
+let compilerP = null;
+self.onmessage = async (e) => {
+  const code = e.data.code;
+  const base = e.data.base;
+  try {
+    if (!self.clangWasm) importScripts(base + 'dist/clang-wasm.global.js');
+    if (!compilerP) {
+      compilerP = self.clangWasm.createCompiler('cpp', { baseUrl: base + 'assets/', std: 'gnu++17' });
+    }
+    const compiler = await compilerP;
+    const r = await compiler.run(code);
+    self.postMessage({
+      ok: true,
+      out: r.output || '',
+      code: (r.exitCode === undefined ? 0 : r.exitCode),
+      errors: (r.errors || []).map(String).slice(0, 5),
+    });
+  } catch (err) {
+    compilerP = null;
+    self.postMessage({ ok: false, out: '', error: String((err && err.message) || err) });
+  }
+};
+''';
 
 Future<CodeRunResult> _runCpp(String code) async {
-  http.Response resp;
-  try {
-    resp = await http
-        .post(
-          Uri.parse(_cppCompileUrl),
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-          },
-          body: jsonEncode(godboltRequestBody(code)),
-        )
-        .timeout(const Duration(seconds: 45));
-  } catch (_) {
-    return const CodeRunResult(
-      supported: true,
-      ok: false,
-      output: 'تعذر الوصول لخدمة تشغيل C++ — اتأكد من النت وحاول تاني.',
-    );
+  // أول مرة بتنزّل المترجم (حوالي 29 ميجا)، والمرات اللي بعدها من الكاش.
+  if (_cppWorker == null) {
+    try {
+      final blob = web.Blob(
+        [_cppRunnerSrc.toJS].toJS,
+        web.BlobPropertyBag(type: 'text/javascript'),
+      );
+      _cppWorkerUrl = web.URL.createObjectURL(blob);
+      final w = web.Worker(_cppWorkerUrl!.toJS);
+      w.onmessage = (web.MessageEvent e) {
+        final data = (e.data as JSObject).dartify() as Map;
+        final ok = data['ok'] == true;
+        final out = (data['out'] as String?) ?? '';
+        final err = (data['error'] as String?) ?? '';
+        final errs = (data['errors'] as List?)?.map((x) => '$x').toList() ?? const <String>[];
+        final exit = (data['code'] as num?)?.toInt() ?? 0;
+        final done = _cppRun;
+        _cppRun = null;
+        _cppTimer?.cancel();
+        if (done == null || done.isCompleted) return;
+        if (!ok) {
+          done.complete(CodeRunResult(
+            supported: true,
+            ok: false,
+            output: 'تعذر تشغيل C++ محليًا: $err',
+          ));
+          return;
+        }
+        final text = <String>[
+          if (out.trim().isNotEmpty) out.trim(),
+          if (errs.isNotEmpty) 'أخطاء الترجمة:
+${errs.join('
+')}',
+          if (exit != 0) 'كود الخروج: $exit',
+        ].join('
+');
+        done.complete(CodeRunResult(
+          supported: true,
+          ok: text.isNotEmpty,
+          output: text.isEmpty ? 'البرنامج خلص من غير مخرجات.' : text,
+        ));
+      };
+      w.onerror = (web.Event e) {
+        final done = _cppRun;
+        _cppRun = null;
+        _cppTimer?.cancel();
+        if (done != null && !done.isCompleted) {
+          done.complete(const CodeRunResult(
+            supported: true,
+            ok: false,
+            output: 'تعذر تحميل مترجم C++ — اتأكد من النت في أول مرة بس، وبعدها هيشتغل أوفلاين.',
+          ));
+        }
+      };
+      _cppWorker = w;
+    } catch (e) {
+      return CodeRunResult(
+        supported: true,
+        ok: false,
+        output: 'تعذر بدء مترجم C++ المحلي: $e',
+      );
+    }
   }
-  if (resp.statusCode != 200) {
-    final trimmed = stripAnsi(resp.body).trim();
+  final done = Completer<CodeRunResult>();
+  _cppRun = done;
+  _cppTimer?.cancel();
+  // المهلة تشمل أول تنزيل للمترجم (حوالي 48 ثانية مقاسة) بالإضافة للترجمة والتشغيل.
+  _cppTimer = Timer(const Duration(seconds: 240), () {
+    final d = _cppRun;
+    _cppRun = null;
+    if (d != null && !d.isCompleted) {
+      d.complete(const CodeRunResult(
+        supported: true,
+        ok: false,
+        output: 'الترجمة أخدت وقت طويل — أول مرة بتنزّل المترجم كاملًا، جرّب تاني.',
+      ));
+    }
+  });
+  try {
+    _cppWorker!.postMessage(<String, Object?>{'code': code, 'base': _cppBase}.jsify());
+  } catch (e) {
+    _cppRun = null;
+    _cppTimer?.cancel();
     return CodeRunResult(
       supported: true,
       ok: false,
-      output:
-          'خدمة التشغيل رفضت الطلب (${resp.statusCode}).${trimmed.isEmpty ? '' : '\n${trimmed.length > 300 ? trimmed.substring(0, 300) : trimmed}'}\nلو تكرر كتير يبقى ضغط مؤقت على الخدمة المجانية — جرب بعد شوية.',
+      output: 'تعذر إرسال الكود للمترجم: $e',
     );
   }
-  try {
-    return parseGodboltResponse(jsonDecode(resp.body) as Map<String, dynamic>);
-  } catch (_) {
-    return const CodeRunResult(
-      supported: true,
-      ok: false,
-      output: 'تعذر فهم رد خدمة التشغيل — حاول تاني.',
-    );
-  }
+  return done.future;
 }
