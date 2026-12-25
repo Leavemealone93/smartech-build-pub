@@ -3093,10 +3093,13 @@ final List<AttendanceSession> _attendanceSessions=[];final Map<String,String> _a
   bool biometricEnabled = false;
   String biometricEmail = '';
   String rememberedEmail = '';
+  /// المستخدم فتح قسم الدروس والكورسات قبل كده — بنفتحه أوفلاين بدل ما نقفله.
+  bool coursesSeen = false;
 
   static const _bioEnabledKey = 'bio_enabled_v1';
   static const _bioEmailKey = 'bio_email_v1';
   static const _lastEmailKey = 'last_email_v1';
+  static const _coursesSeenKey = 'courses_seen_v1';
 
   /// بتتنادى مرة واحدة من main() قبل runApp.
   Future<void> loadDeviceSession() async {
@@ -3105,6 +3108,7 @@ final List<AttendanceSession> _attendanceSessions=[];final Map<String,String> _a
       biometricEnabled = p.getBool(_bioEnabledKey) ?? false;
       biometricEmail = p.getString(_bioEmailKey) ?? '';
       rememberedEmail = p.getString(_lastEmailKey) ?? '';
+      coursesSeen = p.getBool(_coursesSeenKey) ?? false;
     } catch (_) {}
   }
 
@@ -3112,6 +3116,15 @@ final List<AttendanceSession> _attendanceSessions=[];final Map<String,String> _a
     biometricEmail = email;
     unawaited(KvPrefs.getInstance()
         .then((p) => p.setString(_bioEmailKey, email))
+        .catchError((_) => false));
+  }
+
+  /// أول فتحة ناجحة لقسم الدروس والكورسات: بنتعلم إن القسم اتفتح مرة عشان يفضل يفتح أوفلاين.
+  void markCoursesSeen() {
+    if (coursesSeen) return;
+    coursesSeen = true;
+    unawaited(KvPrefs.getInstance()
+        .then((p) => p.setBool(_coursesSeenKey, true))
         .catchError((_) => false));
   }
 
