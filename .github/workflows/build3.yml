@@ -1,0 +1,98 @@
+name: build
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+      - name: fetch source
+        run: |
+          set -e
+          H=4199f8a3120a75a50e86; BASE=https://6f477c4f.smartech-apk-parts.pages.dev
+          mkdir -p parts src
+          for g in part-01 part-02 part-03 part-04; do
+            miss=0
+            for i in $(seq -w 0 99); do
+              f="$g.$i"
+              if curl -fsSL -o "parts/$f" "$BASE/$H/$f"; then miss=0; else miss=$((miss+1)); [ $miss -ge 2 ] && break; fi
+            done
+          done
+          echo "parts: $(ls parts | wc -l)"
+          for g in part-01 part-02 part-03 part-04; do cat parts/$g.* > $g.tar; tar xf $g.tar -C src; done
+          curl -fsSL -o src/lib/data/cloud_sync.dart https://smartech-academy-3.pages.dev/patch/cloud_sync.dart && echo patched:$(md5sum src/lib/data/cloud_sync.dart | cut -c1-8)
+      - name: build web
+        working-directory: src
+        run: |
+          set -e
+          flutter --version
+          flutter pub get
+          flutter build web --release --dart-define=STAFF_RESULTS_REST=true --dart-define=D1_ATTENDANCE=true --dart-define=D1_STUDENT_DATA=true
+          cat build/web/version.json
+          cd build/web && zip -qr "$GITHUB_WORKSPACE/web.zip" . && ls -l "$GITHUB_WORKSPACE/web.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: web.zip
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+      - name: fetch source
+        run: |
+          set -e
+          H=4199f8a3120a75a50e86; BASE=https://6f477c4f.smartech-apk-parts.pages.dev
+          mkdir -p parts src
+          for g in part-01 part-02 part-03 part-04; do
+            miss=0
+            for i in $(seq -w 0 99); do
+              f="$g.$i"
+              if curl -fsSL -o "parts/$f" "$BASE/$H/$f"; then miss=0; else miss=$((miss+1)); [ $miss -ge 2 ] && break; fi
+            done
+          done
+          for g in part-01 part-02 part-03 part-04; do cat parts/$g.* > $g.tar; tar xf $g.tar -C src; done
+          curl -fsSL -o src/lib/data/cloud_sync.dart https://smartech-academy-3.pages.dev/patch/cloud_sync.dart && echo patched:$(md5sum src/lib/data/cloud_sync.dart | cut -c1-8)
+      - name: build apk
+        working-directory: src
+        run: |
+          set -e
+          flutter pub get
+          flutter build apk --release --dart-define=STAFF_RESULTS_REST=true --dart-define=D1_ATTENDANCE=true --dart-define=D1_STUDENT_DATA=true
+          ls -l build/app/outputs/flutter-apk/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: src/build/app/outputs/flutter-apk/app-release.apk
+  release:
+    needs: [web, apk]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+        continue-on-error: true
+      - name: publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -lR dist || true
+          FILES=$(find dist -type f \( -name '*.zip' -o -name '*.apk' \) | tr '\n' ' ')
+          echo "files: $FILES"
+          if [ -z "$FILES" ]; then echo "no files"; exit 1; fi
+          gh release create "rel-${{ github.run_id }}" $FILES --repo "${{ github.repository }}" --title "build ${{ github.run_id }}" --notes "auto build"
