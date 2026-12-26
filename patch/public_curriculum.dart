@@ -34,6 +34,7 @@ class PublicCurriculum {
 
   /// رقم مراجعة الفهرس — بيدخل في رابط الملف كـcache-buster وبيتحقق منه.
   static int? _revision;
+  static Map<String, dynamic>? _index;
   static bool _indexTried = false;
 
   /// كاش في الجلسة: كل كتاب بيتقرا مرة واحدة (الملف ممكن يوصل ٥ ميجا).
@@ -42,6 +43,7 @@ class PublicCurriculum {
   /// للاختبارات فقط.
   static void resetForTest() {
     _revision = null;
+    _index = null;
     _indexTried = false;
     _books.clear();
   }
@@ -73,6 +75,28 @@ class PublicCurriculum {
     final v = rev is int ? rev : int.tryParse('${rev ?? ''}');
     _revision = (v != null && v > 0) ? v : null;
     return _revision;
+  }
+
+  /// شجرة المناهج زي مستند `curricula_v1`، أو null (والندّاد يروح فايرستور).
+  ///
+  /// نفس الحارس: الفهرس لازم يكون متحقق (`revision > 0`) وفيه `sections` غير فاضية.
+  static Future<Map<String, dynamic>?> tree() async {
+    final idx = await _indexDoc();
+    if (idx == null) return null;
+    final sections = idx['sections'];
+    if (sections is! Map || sections.isEmpty) return null;
+    debugPrint('public-curriculum: tree من الملف الساكن (rev $_revision)');
+    return idx;
+  }
+
+  /// الفهرس الساكن محفوظ في الجلسة: القراءة بتتكرر مرة واحدة بس.
+  static Future<Map<String, dynamic>?> _indexDoc() async {
+    final rev = await revision();
+    if (rev == null) return null;
+    if (_index != null) return _index;
+    final j = await _getJson(_uri(_indexPath));
+    _index = j;
+    return j;
   }
 
   /// مستند الهيكل بشكل `curb_<id>`، أو null (والندّاد يروح فايرستور).

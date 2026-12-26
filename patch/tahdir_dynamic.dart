@@ -347,71 +347,84 @@ void _subscribe(AuthSession sess) {
   _dynSess = sess;
   _dynFailed = false;
   _dynSub?.cancel();
-  // قبل الاشتراك الجديد: كاش الحساب السابق بيتشال كله (المقرر الثابت وترقيم الصفوف بيفضلوا).
+  _dynSub = null;
+  // قبل التحميل الجديد: كاش الحساب السابق بيتشال كله (المقرر الثابت وترقيم الصفوف بيفضلوا).
   _clearAccountScoped();
   _bumpRev();
   // آخر نسخة محفوظة على الجهاز تتطبق فورًا: القسم يفتح أوفلاين قبل ما الشبكة ترد.
   unawaited(_restoreTreeFromCache(sess));
-  // ترتيب اللقطات: أي لقطة أقدم من آخر لقطة اتطبقت بيتساقط، فمفيش رجوع لحالة أقدم.
-  var order = 0, applied = 0;
-  Stream<Map<String, dynamic>?> stream;
-  try {
-    stream = testConfigStream != null
-        ? testConfigStream!()
-        : FirebaseFirestore.instance.collection('config').doc(CurriculaStore.docId).snapshots().map((s) => s.data());
-  } catch (_) {
-    // فشل تجهيز الاشتراك نفسه (مثلًا Firebase مش جاهز): قفل آمن — الكاش اتفضّى فوق والحالة فاشلة ظاهرة لإعادة الدخول.
-    _dynSub = null;
+  unawaited(_loadTree(sess));
+}
+
+/// الشجرة من الملف الساكن الأول (المشروع التالت) — صفر قراءة فايرستور في الحالة العادية.
+/// فايرستور قراءة واحدة بس (`.get()`، مش اشتراك حي) لو الملف الساكن مش متاح.
+Future<void> _loadTree(AuthSession sess) async {
+  Map<String, dynamic>? data;
+  final hooked = testConfigStream != null || testDocGet != null;
+  if (!hooked) {
+    try {
+      data = await PublicCurriculum.tree();
+    } catch (_) {
+      data = null;
+    }
+    if (!identical(_dynSess, sess) || !sess.valid) return;
+  }
+  if (data == null) {
+    try {
+      if (testConfigStream != null) {
+        data = await testConfigStream!().first;
+      } else if (testDocGet != null) {
+        data = await testDocGet!(CurriculaStore.docId);
+      } else {
+        data = (await FirebaseFirestore.instance
+            .collection('config')
+            .doc(CurriculaStore.docId)
+            .get())
+            .data();
+      }
+    } catch (_) {
+      data = null;
+    }
+  }
+  if (!identical(_dynSess, sess) || !sess.valid) return;
+  if (data == null) {
+    // مفيش ساكن ومفيش شبكة: آخر نسخة محفوظة على الجهاز.
+    await _restoreTreeFromCache(sess);
+    if (!identical(_dynSess, sess) || !sess.valid) return;
     _dynFailed = true;
     _bumpRev();
     return;
   }
+  await _applyTreeData(sess, data);
+}
+
+/// يطبّق شجرة واحدة: يحفظها على الجهاز، يحمّل بيانات الكتب المنشورة، وبعدين يعرضها.
+Future<void> _applyTreeData(AuthSession sess, Map<String, dynamic> data) async {
+  CurriculaDoc doc;
   try {
-    _dynSub = stream.listen((data) async {
-    final my = ++order;
-    final s = _dynSess;
-    // شغل جلسة بطلت (حساب اتغير أو تسجيل خروج): بيتساقط من غير ما يلمس الكاش.
-    if (s == null || !s.valid) return;
-    CurriculaDoc doc;
-    try {
-      doc = CurriculaDoc.fromMap(data);
-    } catch (_) {
-      return; // لقطة تالفة: آخر مستند سليم بيفضل كما هو.
-    }
-    // [offline-cache] الشجرة بتتحفظ على الجهاز فورًا، قبل تحميل بيانات الكتب: القسم يبقى
-    // أوفلاين حتى لو لسه فيه كتب بتتحمل، ومفيش استنى لآخر كتاب قبل أول كتابة.
-    unawaited(_cacheTree(s, data, doc));
-    for (final list in doc.sections.values) {
-      for (final st in list) {
-        for (final g in st.grades) {
-          for (final j in g.subjects) {
-            for (final b in j.books) {
-              if (b.status == 'published') await _loadMeta(b.id, s);
-              if (!s.valid || my <= applied) return; // اتنفذت لقطة أحدث أو الجلسة ماتت: منرجعش لورا.
-            }
+    doc = CurriculaDoc.fromMap(data);
+  } catch (_) {
+    return; // مستند تالف: آخر مستند سليم بيفضل كما هو.
+  }
+  // [offline-cache] الشجرة بتتحفظ على الجهاز فورًا، قبل تحميل بيانات الكتب.
+  unawaited(_cacheTree(sess, data, doc));
+  for (final list in doc.sections.values) {
+    for (final st in list) {
+      for (final g in st.grades) {
+        for (final j in g.subjects) {
+          for (final b in j.books) {
+            if (b.status == 'published') await _loadMeta(b.id, sess);
+            if (!sess.valid || !identical(_dynSess, sess)) return;
           }
         }
       }
     }
-    if (!s.valid || my <= applied) return;
-    applied = my;
-    _doc = doc;
-    _bumpRev();
-    // تحديث تاني بعد اكتمال بيانات الكتب (بيشذب المستندات اللي اتشالت من المنشور).
-    unawaited(_cacheTree(s, data, doc));
-  }, onError: (_) async {
-    // خطأ من اشتراك قديم (بعد تبديل الحساب) أو من جلسة بطلت: بيتساقط من غير ما يلمس الحالة.
-    if (!identical(_dynSess, sess) || !sess.valid) return;
-    // الشبكة وقعت: نعرض آخر نسخة محفوظة على الجهاز لو موجودة.
-    await _restoreTreeFromCache(sess);
-    _dynFailed = true; // حالة فشل داخلية لإعادة المحاولة عند دخول الشاشة (مفيش لوب).
-    _bumpRev();
-  });
-  } catch (_) {
-    _dynSub = null;
-    _dynFailed = true;
-    _bumpRev();
   }
+  if (!sess.valid || !identical(_dynSess, sess)) return;
+  _doc = doc;
+  _bumpRev();
+  // تحديث تاني بعد اكتمال بيانات الكتب (بيشذب المستندات اللي اتشالت من المنشور).
+  unawaited(_cacheTree(sess, data, doc));
 }
 
 /// فضّي كل حاجة خاصة بالحساب من الكاش الديناميكي. المقرر الثابت وترقيم الصفوف مش بتتلمس.
