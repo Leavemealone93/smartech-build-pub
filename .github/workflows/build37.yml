@@ -56,6 +56,8 @@ jobs:
           curl -fsSL -o src/lib/services/exp.dart https://raw.githubusercontent.com/Leavemealone93/smartech-build-pub/main/patch/exp.dart && echo exp:$(md5sum src/lib/services/exp.dart | cut -c1-8)
           curl -fsSL -o src/lib/screens/accounts_admin.dart https://raw.githubusercontent.com/Leavemealone93/smartech-build-pub/main/patch/accounts_admin.dart && echo aa:$(md5sum src/lib/screens/accounts_admin.dart | cut -c1-8)
           curl -fsSL -o src/lib/services/code_runner_web.dart https://raw.githubusercontent.com/Leavemealone93/smartech-build-pub/main/patch/code_runner_web.dart && echo crw:$(md5sum src/lib/services/code_runner_web.dart | cut -c1-8)
+          curl -fsSL -o src/lib/services/public_curriculum.dart https://raw.githubusercontent.com/Leavemealone93/smartech-build-pub/main/patch/public_curriculum.dart && echo pc:$(md5sum src/lib/services/public_curriculum.dart | cut -c1-8)
+          curl -fsSL -o src/lib/data/tahdir_dynamic.dart https://raw.githubusercontent.com/Leavemealone93/smartech-build-pub/main/patch/tahdir_dynamic.dart && echo td:$(md5sum src/lib/data/tahdir_dynamic.dart | cut -c1-8)
           mkdir -p src/assets/icons/courses
           curl -fsSL -o src/assets/icons/courses/smart-home.png https://smartech-academy.pages.dev/assets/icons/courses/smart-home.png && echo icon:$(md5sum src/assets/icons/courses/smart-home.png | cut -c1-8)
       - name: analyze patched files
